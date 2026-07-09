@@ -174,7 +174,7 @@ export const createColumns = ({
 							{domain.certificateType}
 						</Badge>
 					)}
-					{!domain.host.includes("sslip.io") && (
+					{!domain.host.includes("cloud.creatoriq.com") && (
 						<TooltipProvider>
 							<Tooltip>
 								<TooltipTrigger asChild>
@@ -307,16 +307,14 @@ export const createColumns = ({
 
 			return (
 				<div className="flex items-center gap-2">
-					{!domain.host.includes("sslip.io") && (
-						<DnsHelperModal
-							domain={{
-								host: domain.host,
-								https: domain.https,
-								path: domain.path || undefined,
-							}}
-							serverIp={serverIp}
-						/>
-					)}
+					<DnsHelperModal
+						domain={{
+							host: domain.host,
+							https: domain.https,
+							path: domain.path || undefined,
+						}}
+						serverIp={serverIp}
+					/>
 					{canCreateDomain && (
 						<AddDomain id={id} type={type} domainId={domain.domainId}>
 							<Button

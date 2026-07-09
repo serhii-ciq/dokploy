@@ -6,10 +6,8 @@ import {
 	findDomainsByComposeId,
 	findPreviewDeploymentById,
 	findServerById,
-	findServerInOrganization,
 	generateTraefikMeDomain,
 	getServerIpCandidates,
-	getWebServerSettings,
 	manageDomain,
 	removeDomain,
 	removeDomainById,
@@ -110,34 +108,11 @@ export const domainRouter = createTRPCRouter({
 			return await findDomainsByComposeId(input.composeId);
 		}),
 	generateDomain: withPermission("domain", "create")
-		.input(z.object({ appName: z.string(), serverId: z.string().optional() }))
-		.mutation(async ({ input, ctx }) => {
-			if (input.serverId) {
-				await findServerInOrganization(
-					input.serverId,
-					ctx.session.activeOrganizationId,
-				);
-			}
-			return generateTraefikMeDomain(
-				input.appName,
-				ctx.user.ownerId,
-				input.serverId,
-			);
+		.input(z.object({ appName: z.string() }))
+		.mutation(async ({ input }) => {
+			return generateTraefikMeDomain(input.appName);
 		}),
 	restriction: protectedProcedure.query(({ ctx }) => getDomainRestriction(ctx)),
-	canGenerateTraefikMeDomains: withPermission("domain", "read")
-		.input(z.object({ serverId: z.string() }))
-		.query(async ({ input, ctx }) => {
-			if (input.serverId) {
-				const server = await findServerInOrganization(
-					input.serverId,
-					ctx.session.activeOrganizationId,
-				);
-				return server.ipAddress;
-			}
-			const settings = await getWebServerSettings();
-			return settings?.serverIp || "";
-		}),
 
 	update: protectedProcedure
 		.input(apiUpdateDomain)

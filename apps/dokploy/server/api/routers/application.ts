@@ -215,11 +215,7 @@ export const applicationRouter = createTRPCRouter({
 				applicationStatus: "idle",
 			});
 
-			const host = await generateTraefikMeDomain(
-				newApplication.appName,
-				ctx.user.ownerId,
-				input.serverId,
-			);
+			const host = await generateTraefikMeDomain(newApplication.appName);
 
 			const domain = isDomainAllowed(await getDomainRestriction(ctx), {
 				host,

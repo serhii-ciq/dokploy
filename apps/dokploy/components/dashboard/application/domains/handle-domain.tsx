@@ -10,13 +10,13 @@ import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import z from "zod";
 import { AlertBlock } from "@/components/shared/alert-block";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
 	Collapsible,
 	CollapsibleContent,
 	CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import {
 	Dialog,
 	DialogContent,
@@ -204,16 +204,6 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 	const { data: domainRestriction, isPending: restrictionPending } =
 		api.domain.restriction.useQuery(undefined, { enabled: isOpen });
 
-	const { data: canGenerateTraefikMeDomains } =
-		api.domain.canGenerateTraefikMeDomains.useQuery(
-			{
-				serverId: application?.serverId || "",
-			},
-			{
-				enabled: isOpen,
-			},
-		);
-
 	const {
 		data: services,
 		isFetching: isLoadingServices,
@@ -241,9 +231,9 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 			port: undefined,
 			useCustomEntrypoint: false,
 			customEntrypoint: undefined,
-			https: false,
-			certificateType: undefined,
-			customCertResolver: undefined,
+			https: true,
+			certificateType: "custom",
+			customCertResolver: "ACM",
 			serviceName: undefined,
 			domainType: type,
 			middlewares: [],
@@ -257,7 +247,6 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 	const domainType = form.watch("domainType");
 	const port = form.watch("port");
 	const host = form.watch("host");
-	const isTraefikMeDomain = host?.includes("sslip.io") || false;
 
 	useEffect(() => {
 		if (data) {
@@ -287,9 +276,9 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 				port: undefined,
 				useCustomEntrypoint: false,
 				customEntrypoint: undefined,
-				https: false,
-				certificateType: undefined,
-				customCertResolver: undefined,
+				https: true,
+				certificateType: "custom",
+				customCertResolver: "ACM",
 				domainType: type,
 				middlewares: [],
 			});
@@ -553,32 +542,13 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 									name="host"
 									render={({ field }) => (
 										<FormItem>
-											{!canGenerateTraefikMeDomains &&
-												field.value.includes("sslip.io") && (
-													<AlertBlock type="warning">
-														You need to set an IP address in your{" "}
-														<Link
-															href="/dashboard/settings/server"
-															className="text-primary"
-														>
-															{application?.serverId
-																? "Remote Servers -> Server -> Edit Server -> Update IP Address"
-																: "Web Server -> Server -> Update Server IP"}
-														</Link>{" "}
-														to make your sslip.io domain work.
-													</AlertBlock>
-												)}
-											{isTraefikMeDomain && (
-												<AlertBlock type="info">
-													<strong>Note:</strong> sslip.io is a public HTTP
-													service and does not support SSL/HTTPS. HTTPS and
-													certificate options will not have any effect.
-												</AlertBlock>
-											)}
 											<FormLabel>Host</FormLabel>
 											<div className="flex gap-2">
 												<FormControl>
-													<Input placeholder="api.dokploy.com" {...field} />
+													<Input
+														placeholder="*.cloud.creatoriq.com"
+														{...field}
+													/>
 												</FormControl>
 												{!restrictionPending && !domainRestriction && (
 													<TooltipProvider delayDuration={0}>
@@ -591,17 +561,29 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 																	onClick={() => {
 																		generateDomain({
 																			appName: application?.appName || "",
-																			serverId: application?.serverId || "",
 																		})
 																			.then((domain) => {
 																				field.onChange(domain);
+																				form.setValue("https", true);
+																				form.setValue(
+																					"certificateType",
+																					"custom",
+																				);
+																				form.setValue(
+																					"customCertResolver",
+																					"ACM",
+																				);
 																				if (
 																					!form.getValues("port") &&
 																					type === "application" &&
-																					application?.buildType
+																					application &&
+																					"buildType" in application &&
+																					application.buildType
 																				) {
 																					const defaultPort =
-																						DEFAULT_PORTS[application.buildType];
+																						DEFAULT_PORTS[
+																							application.buildType
+																						];
 																					if (defaultPort) {
 																						form.setValue("port", defaultPort);
 																					}
@@ -620,7 +602,7 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 																sideOffset={5}
 																className="max-w-40"
 															>
-																<p>Generate sslip.io domain</p>
+																<p>Generate domain</p>
 															</TooltipContent>
 														</Tooltip>
 													</TooltipProvider>
@@ -646,7 +628,9 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 											type="button"
 											className="flex w-full items-center justify-between p-0 hover:bg-transparent"
 										>
-											<span className="text-sm font-medium">Advanced Settings</span>
+											<span className="text-sm font-medium">
+												Advanced Settings
+											</span>
 											<ChevronDown
 												className={`size-4 text-muted-foreground transition-transform ${advancedOpen ? "rotate-180" : ""}`}
 											/>
@@ -656,352 +640,363 @@ export const AddDomain = ({ id, type, domainId = "", children }: Props) => {
 										forceMount
 										className="flex flex-col gap-4 pt-2 data-[state=closed]:hidden"
 									>
-								<FormField
-									control={form.control}
-									name="port"
-									render={({ field }) => {
-										return (
-											<FormItem>
-												<FormLabel>Container Port</FormLabel>
-												<FormDescription>
-													The port where your application is running inside the
-													container (e.g., 3000 for Node.js, 80 for Nginx, 8080
-													for Java)
-												</FormDescription>
-												{host && !port && (
-													<AlertBlock type="warning">
-														Container port is required for the domain to work
-														correctly.
-													</AlertBlock>
-												)}
-												<FormControl>
-													<NumberInput placeholder="" {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										);
-									}}
-								/>
-
-								<FormField
-									control={form.control}
-									name="path"
-									render={({ field }) => {
-										return (
-											<FormItem>
-												<FormLabel>Path</FormLabel>
-												<FormControl>
-													<Input placeholder={"/"} {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										);
-									}}
-								/>
-
-								<FormField
-									control={form.control}
-									name="internalPath"
-									render={({ field }) => {
-										return (
-											<FormItem>
-												<FormLabel>Internal Path</FormLabel>
-												<FormDescription>
-													The path where your application expects to receive
-													requests internally (defaults to "/")
-												</FormDescription>
-												<FormControl>
-													<Input placeholder={"/"} {...field} />
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										);
-									}}
-								/>
-
-								<FormField
-									control={form.control}
-									name="stripPath"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between p-3 border rounded-lg shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Strip Path</FormLabel>
-												<FormDescription>
-													Remove the external path from the request before
-													forwarding to the application
-												</FormDescription>
-												<FormMessage />
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								<FormField
-									control={form.control}
-									name="useCustomEntrypoint"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>Custom Entrypoint</FormLabel>
-												<FormDescription>
-													Use custom entrypoint for domain
-													<br />
-													"web" and/or "websecure" is used by default.
-												</FormDescription>
-												<FormMessage />
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={(checked) => {
-														field.onChange(checked);
-														if (!checked) {
-															form.setValue("customEntrypoint", undefined);
-														}
-													}}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								{useCustomEntrypoint && (
-									<FormField
-										control={form.control}
-										name="customEntrypoint"
-										render={({ field }) => (
-											<FormItem className="w-full">
-												<FormLabel>Entrypoint Name</FormLabel>
-												<FormControl>
-													<Input
-														placeholder="Enter entrypoint name manually"
-														{...field}
-														className="w-full"
-													/>
-												</FormControl>
-												<FormMessage />
-											</FormItem>
-										)}
-									/>
-								)}
-
-								<FormField
-									control={form.control}
-									name="https"
-									render={({ field }) => (
-										<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs">
-											<div className="space-y-0.5">
-												<FormLabel>HTTPS</FormLabel>
-												<FormDescription>
-													Automatically provision SSL Certificate.
-												</FormDescription>
-												<FormMessage />
-											</div>
-											<FormControl>
-												<Switch
-													checked={field.value}
-													onCheckedChange={field.onChange}
-												/>
-											</FormControl>
-										</FormItem>
-									)}
-								/>
-
-								{https && (
-									<>
 										<FormField
 											control={form.control}
-											name="certificateType"
+											name="port"
 											render={({ field }) => {
 												return (
 													<FormItem>
-														<FormLabel>Certificate Provider</FormLabel>
-														<Select
-															onValueChange={(value) => {
-																field.onChange(value);
-																if (value !== "custom") {
-																	form.setValue(
-																		"customCertResolver",
-																		undefined,
-																	);
-																}
-															}}
-															value={field.value}
-														>
-															<FormControl>
-																<SelectTrigger>
-																	<SelectValue placeholder="Select a certificate provider" />
-																</SelectTrigger>
-															</FormControl>
-															<SelectContent>
-																<SelectItem value={"none"}>None</SelectItem>
-																<SelectItem value={"letsencrypt"}>
-																	Let's Encrypt
-																</SelectItem>
-																<SelectItem value={"custom"}>
-																	Custom Resolver
-																</SelectItem>
-															</SelectContent>
-														</Select>
+														<FormLabel>Container Port</FormLabel>
 														<FormDescription>
-															{field.value === "none" && (
-																<>
-																	<strong>None</strong> serves TLS using any
-																	certificate you created in the{" "}
-																	<Link
-																		href="/dashboard/settings/certificates"
-																		className="text-primary"
-																	>
-																		Certificates
-																	</Link>{" "}
-																	section whose CN/SAN matches this host —
-																	Traefik selects it automatically via SNI.
-																</>
-															)}
-															{field.value === "letsencrypt" && (
-																<>
-																	<strong>Let's Encrypt</strong> auto-provisions
-																	a certificate automatically for this host.
-																</>
-															)}
-															{field.value === "custom" && (
-																<>
-																	<strong>Custom Resolver</strong> gets a
-																	certificate from a cert resolver you added to
-																	Traefik's static configuration (
-																	<code>traefik.yml</code>). For a certificate
-																	you uploaded, use <strong>None</strong>.
-																</>
-															)}
-															{!field.value &&
-																"Select a certificate provider to see how TLS will be served for this host."}
+															The port where your application is running inside
+															the container (e.g., 3000 for Node.js, 80 for
+															Nginx, 8080 for Java)
 														</FormDescription>
+														{host && !port && (
+															<AlertBlock type="warning">
+																Container port is required for the domain to
+																work correctly.
+															</AlertBlock>
+														)}
+														<FormControl>
+															<NumberInput placeholder="" {...field} />
+														</FormControl>
 														<FormMessage />
 													</FormItem>
 												);
 											}}
 										/>
 
-										{certificateType === "custom" && (
-											<FormField
-												control={form.control}
-												name="customCertResolver"
-												render={({ field }) => {
-													return (
-														<FormItem>
-															<FormLabel>Resolver Name</FormLabel>
-															<FormDescription>
-																The resolver's name in your Traefik static
-																configuration, e.g. <code>myresolver</code>.
-															</FormDescription>
-															<FormControl>
-																<Input
-																	className="w-full"
-																	placeholder="e.g. myresolver"
-																	{...field}
-																	value={field.value || ""}
-																	onChange={(e) => {
-																		field.onChange(e);
-																		form.trigger("customCertResolver");
-																	}}
-																/>
-															</FormControl>
-															<FormMessage />
-														</FormItem>
-													);
-												}}
-											/>
-										)}
-									</>
-								)}
-								<FormField
-									control={form.control}
-									name="middlewares"
-									render={({ field }) => (
-										<FormItem>
-											<div className="flex items-center gap-2">
-												<FormLabel>Middlewares</FormLabel>
-												<TooltipProvider>
-													<Tooltip>
-														<TooltipTrigger type="button">
-															<div className="size-4 rounded-full bg-muted flex items-center justify-center text-[10px] font-bold">
-																?
-															</div>
-														</TooltipTrigger>
-														<TooltipContent className="max-w-[300px]">
-															<p>
-																Add Traefik middleware references. Middlewares
-																must be defined in your Traefik configuration.
-															</p>
-														</TooltipContent>
-													</Tooltip>
-												</TooltipProvider>
-											</div>
-											<div className="flex flex-wrap gap-2 mb-2">
-												{field.value?.map((name, index) => (
-													<Badge key={index} variant="secondary">
-														{name}
-														<X
-															className="ml-1 size-3 cursor-pointer"
-															onClick={() => {
-																const newMiddlewares = [...(field.value || [])];
-																newMiddlewares.splice(index, 1);
-																form.setValue("middlewares", newMiddlewares);
+										<FormField
+											control={form.control}
+											name="path"
+											render={({ field }) => {
+												return (
+													<FormItem>
+														<FormLabel>Path</FormLabel>
+														<FormControl>
+															<Input placeholder={"/"} {...field} />
+														</FormControl>
+														<FormMessage />
+													</FormItem>
+												);
+											}}
+										/>
+
+										<FormField
+											control={form.control}
+											name="internalPath"
+											render={({ field }) => {
+												return (
+													<FormItem>
+														<FormLabel>Internal Path</FormLabel>
+														<FormDescription>
+															The path where your application expects to receive
+															requests internally (defaults to "/")
+														</FormDescription>
+														<FormControl>
+															<Input placeholder={"/"} {...field} />
+														</FormControl>
+														<FormMessage />
+													</FormItem>
+												);
+											}}
+										/>
+
+										<FormField
+											control={form.control}
+											name="stripPath"
+											render={({ field }) => (
+												<FormItem className="flex flex-row items-center justify-between p-3 border rounded-lg shadow-xs">
+													<div className="space-y-0.5">
+														<FormLabel>Strip Path</FormLabel>
+														<FormDescription>
+															Remove the external path from the request before
+															forwarding to the application
+														</FormDescription>
+														<FormMessage />
+													</div>
+													<FormControl>
+														<Switch
+															checked={field.value}
+															onCheckedChange={field.onChange}
+														/>
+													</FormControl>
+												</FormItem>
+											)}
+										/>
+
+										<FormField
+											control={form.control}
+											name="useCustomEntrypoint"
+											render={({ field }) => (
+												<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs">
+													<div className="space-y-0.5">
+														<FormLabel>Custom Entrypoint</FormLabel>
+														<FormDescription>
+															Use custom entrypoint for domain
+															<br />
+															"web" and/or "websecure" is used by default.
+														</FormDescription>
+														<FormMessage />
+													</div>
+													<FormControl>
+														<Switch
+															checked={field.value}
+															onCheckedChange={(checked) => {
+																field.onChange(checked);
+																if (!checked) {
+																	form.setValue("customEntrypoint", undefined);
+																}
 															}}
 														/>
-													</Badge>
-												))}
-											</div>
-											<FormControl>
-												<div className="flex gap-2">
-													<Input
-														placeholder="e.g., rate-limit@file, auth@file"
-														onKeyDown={(e) => {
-															if (e.key === "Enter") {
-																e.preventDefault();
-																const input = e.currentTarget;
-																const value = input.value.trim();
-																if (value && !field.value?.includes(value)) {
-																	form.setValue("middlewares", [
-																		...(field.value || []),
-																		value,
-																	]);
-																	input.value = "";
-																}
-															}
+													</FormControl>
+												</FormItem>
+											)}
+										/>
+
+										{useCustomEntrypoint && (
+											<FormField
+												control={form.control}
+												name="customEntrypoint"
+												render={({ field }) => (
+													<FormItem className="w-full">
+														<FormLabel>Entrypoint Name</FormLabel>
+														<FormControl>
+															<Input
+																placeholder="Enter entrypoint name manually"
+																{...field}
+																className="w-full"
+															/>
+														</FormControl>
+														<FormMessage />
+													</FormItem>
+												)}
+											/>
+										)}
+
+										<FormField
+											control={form.control}
+											name="https"
+											render={({ field }) => (
+												<FormItem className="flex flex-row items-center justify-between p-3 mt-4 border rounded-lg shadow-xs">
+													<div className="space-y-0.5">
+														<FormLabel>HTTPS</FormLabel>
+														<FormDescription>
+															Automatically provision SSL Certificate.
+														</FormDescription>
+														<FormMessage />
+													</div>
+													<FormControl>
+														<Switch
+															checked={field.value}
+															onCheckedChange={field.onChange}
+														/>
+													</FormControl>
+												</FormItem>
+											)}
+										/>
+
+										{https && (
+											<>
+												<FormField
+													control={form.control}
+													name="certificateType"
+													render={({ field }) => {
+														return (
+															<FormItem>
+																<FormLabel>Certificate Provider</FormLabel>
+																<Select
+																	onValueChange={(value) => {
+																		field.onChange(value);
+																		if (value !== "custom") {
+																			form.setValue(
+																				"customCertResolver",
+																				undefined,
+																			);
+																		}
+																	}}
+																	value={field.value}
+																>
+																	<FormControl>
+																		<SelectTrigger>
+																			<SelectValue placeholder="Select a certificate provider" />
+																		</SelectTrigger>
+																	</FormControl>
+																	<SelectContent>
+																		<SelectItem value={"none"}>None</SelectItem>
+																		<SelectItem value={"letsencrypt"}>
+																			Let's Encrypt
+																		</SelectItem>
+																		<SelectItem value={"custom"}>
+																			Custom Resolver
+																		</SelectItem>
+																	</SelectContent>
+																</Select>
+																<FormDescription>
+																	{field.value === "none" && (
+																		<>
+																			<strong>None</strong> serves TLS using any
+																			certificate you created in the{" "}
+																			<Link
+																				href="/dashboard/settings/certificates"
+																				className="text-primary"
+																			>
+																				Certificates
+																			</Link>{" "}
+																			section whose CN/SAN matches this host —
+																			Traefik selects it automatically via SNI.
+																		</>
+																	)}
+																	{field.value === "letsencrypt" && (
+																		<>
+																			<strong>Let's Encrypt</strong>{" "}
+																			auto-provisions a certificate
+																			automatically for this host.
+																		</>
+																	)}
+																	{field.value === "custom" && (
+																		<>
+																			<strong>Custom Resolver</strong> gets a
+																			certificate from a cert resolver you added
+																			to Traefik's static configuration (
+																			<code>traefik.yml</code>). For a
+																			certificate you uploaded, use{" "}
+																			<strong>None</strong>.
+																		</>
+																	)}
+																	{!field.value &&
+																		"Select a certificate provider to see how TLS will be served for this host."}
+																</FormDescription>
+																<FormMessage />
+															</FormItem>
+														);
+													}}
+												/>
+
+												{certificateType === "custom" && (
+													<FormField
+														control={form.control}
+														name="customCertResolver"
+														render={({ field }) => {
+															return (
+																<FormItem>
+																	<FormLabel>Resolver Name</FormLabel>
+																	<FormDescription>
+																		The resolver's name in your Traefik static
+																		configuration, e.g. <code>myresolver</code>.
+																	</FormDescription>
+																	<FormControl>
+																		<Input
+																			className="w-full"
+																			placeholder="e.g. myresolver"
+																			{...field}
+																			value={field.value || ""}
+																			onChange={(e) => {
+																				field.onChange(e);
+																				form.trigger("customCertResolver");
+																			}}
+																		/>
+																	</FormControl>
+																	<FormMessage />
+																</FormItem>
+															);
 														}}
 													/>
-													<Button
-														type="button"
-														variant="secondary"
-														onClick={() => {
-															const input = document.querySelector(
-																'input[placeholder="e.g., rate-limit@file, auth@file"]',
-															) as HTMLInputElement;
-															const value = input.value.trim();
-															if (value && !field.value?.includes(value)) {
-																form.setValue("middlewares", [
-																	...(field.value || []),
-																	value,
-																]);
-																input.value = "";
-															}
-														}}
-													>
-														Add
-													</Button>
-												</div>
-											</FormControl>
-											<FormMessage />
-										</FormItem>
-									)}
-								/>
+												)}
+											</>
+										)}
+										<FormField
+											control={form.control}
+											name="middlewares"
+											render={({ field }) => (
+												<FormItem>
+													<div className="flex items-center gap-2">
+														<FormLabel>Middlewares</FormLabel>
+														<TooltipProvider>
+															<Tooltip>
+																<TooltipTrigger type="button">
+																	<div className="size-4 rounded-full bg-muted flex items-center justify-center text-[10px] font-bold">
+																		?
+																	</div>
+																</TooltipTrigger>
+																<TooltipContent className="max-w-[300px]">
+																	<p>
+																		Add Traefik middleware references.
+																		Middlewares must be defined in your Traefik
+																		configuration.
+																	</p>
+																</TooltipContent>
+															</Tooltip>
+														</TooltipProvider>
+													</div>
+													<div className="flex flex-wrap gap-2 mb-2">
+														{field.value?.map((name, index) => (
+															<Badge key={index} variant="secondary">
+																{name}
+																<X
+																	className="ml-1 size-3 cursor-pointer"
+																	onClick={() => {
+																		const newMiddlewares = [
+																			...(field.value || []),
+																		];
+																		newMiddlewares.splice(index, 1);
+																		form.setValue(
+																			"middlewares",
+																			newMiddlewares,
+																		);
+																	}}
+																/>
+															</Badge>
+														))}
+													</div>
+													<FormControl>
+														<div className="flex gap-2">
+															<Input
+																placeholder="e.g., rate-limit@file, auth@file"
+																onKeyDown={(e) => {
+																	if (e.key === "Enter") {
+																		e.preventDefault();
+																		const input = e.currentTarget;
+																		const value = input.value.trim();
+																		if (
+																			value &&
+																			!field.value?.includes(value)
+																		) {
+																			form.setValue("middlewares", [
+																				...(field.value || []),
+																				value,
+																			]);
+																			input.value = "";
+																		}
+																	}
+																}}
+															/>
+															<Button
+																type="button"
+																variant="secondary"
+																onClick={() => {
+																	const input = document.querySelector(
+																		'input[placeholder="e.g., rate-limit@file, auth@file"]',
+																	) as HTMLInputElement;
+																	const value = input.value.trim();
+																	if (value && !field.value?.includes(value)) {
+																		form.setValue("middlewares", [
+																			...(field.value || []),
+																			value,
+																		]);
+																		input.value = "";
+																	}
+																}}
+															>
+																Add
+															</Button>
+														</div>
+													</FormControl>
+													<FormMessage />
+												</FormItem>
+											)}
+										/>
 									</CollapsibleContent>
 								</Collapsible>
 							</div>
