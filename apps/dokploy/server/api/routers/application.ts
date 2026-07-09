@@ -1065,6 +1065,16 @@ export const applicationRouter = createTRPCRouter({
 					.string()
 					.refine(isSafeBuildPath, BUILD_PATH_MESSAGE)
 					.optional(),
+				buildType: z
+					.enum([
+						"dockerfile",
+						"heroku_buildpacks",
+						"paketo_buildpacks",
+						"nixpacks",
+						"static",
+						"railpack",
+					])
+					.optional(),
 			}),
 		)
 		.mutation(async ({ input, ctx }) => {
@@ -1079,6 +1089,7 @@ export const applicationRouter = createTRPCRouter({
 
 			await updateApplication(applicationId, {
 				sourceType: "drop",
+				...(input.buildType && { buildType: input.buildType }),
 				dropBuildPath: dropBuildPath || "",
 			});
 
