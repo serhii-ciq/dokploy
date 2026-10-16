@@ -82,12 +82,40 @@ vi.mock("@/server/utils/backup", () => ({
 	schedule: vi.fn(),
 }));
 
-const { settingsRouter } = await import("@/server/api/routers/settings");
+const createCaller = async (allowSelfUpdate: boolean) => {
+	vi.resetModules();
+	vi.stubEnv("CIQ_ALLOW_SELF_UPDATE", allowSelfUpdate ? "true" : "");
+	const { settingsRouter } = await import("@/server/api/routers/settings");
+	vi.unstubAllEnvs();
+	return settingsRouter.createCaller({
+		session: { activeOrganizationId: "org-1" },
+		user: { id: "user-1", email: "user@example.com", role: "owner" },
+	} as Parameters<typeof settingsRouter.createCaller>[0]);
+};
 
-const caller = settingsRouter.createCaller({
-	session: { activeOrganizationId: "org-1" },
-	user: { id: "user-1", email: "user@example.com", role: "owner" },
-} as Parameters<typeof settingsRouter.createCaller>[0]);
+describe("settings.updateServer in the CIQ build", () => {
+	beforeEach(() => {
+		vi.clearAllMocks();
+	});
+
+	it("refuses to self-update unless CIQ_ALLOW_SELF_UPDATE is set", async () => {
+		const ciqCaller = await createCaller(false);
+		mockGetDockerResourceType.mockResolvedValue("service");
+
+		await expect(ciqCaller.updateServer()).rejects.toMatchObject({
+			code: "PRECONDITION_FAILED",
+		});
+		await expect(ciqCaller.getUpdateData()).resolves.toEqual({
+			latestVersion: null,
+			updateAvailable: false,
+		});
+
+		expect(mockSpawnAsync).not.toHaveBeenCalled();
+		expect(mockGetUpdateData).not.toHaveBeenCalled();
+	});
+});
+
+const caller = await createCaller(true);
 
 describe("settings.updateServer", () => {
 	beforeEach(() => {
